@@ -89,10 +89,10 @@ export default function ImportPanel({ onImported }) {
           disabled={busy}
           className="shrink-0 rounded bg-cobalt-500 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-cobalt-600 disabled:opacity-50"
         >
-          {busy ? "Import en cours…" : "Importer .myp ou JSON"}
+          {busy ? "Import en cours…" : "Importer"}
         </button>
 
-        {!job && <span className="text-sm text-mist-500">ou déposez un export ici</span>}
+        {!job && <span className="hidden">ou déposez un export ici</span>}
 
         {job?.status === "error" && (
           <span className="text-sm text-red-400">{job.error || "Échec de l'import."}</span>

@@ -7,15 +7,7 @@ from .routers import import_data, trips, stats, geocode
 
 
 def _ensure_schema():
-    """This app has no formal migration system (SQLite + a single Docker
-    volume). `Base.metadata.create_all` only creates missing tables, it never
-    alters an existing one. Two kinds of drift are handled here:
-    - a stale column *constraint* (e.g. `travel_time_s` used to be NOT NULL):
-      SQLite can't relax that in place, so the affected tables are dropped
-      and recreated fresh (trip data can always be re-imported);
-    - a *missing column* added in a later version (e.g. postal code/country):
-      SQLite supports `ALTER TABLE ... ADD COLUMN` for a nullable column, so
-      those are added in place without touching existing data."""
+    """Add nullable columns without deleting any existing trip."""
     inspector = inspect(engine)
     if "trips" not in inspector.get_table_names():
         return
@@ -24,12 +16,10 @@ def _ensure_schema():
 
     travel_time_col = columns.get("travel_time_s")
     if travel_time_col is not None and travel_time_col["nullable"] is False:
-        with engine.begin() as conn:
-            conn.execute(text("DROP TABLE IF EXISTS trips"))
-            conn.execute(text("DROP TABLE IF EXISTS vehicles"))
-        return  # columns will be recreated from scratch below by create_all
+        raise RuntimeError("Ancienne base incompatible. Sauvegardez-la puis migrez travel_time_s en colonne nullable.")
 
     expected_new_columns = {
+        "telemetry": "TEXT",
         "start_postal_code": "VARCHAR",
         "start_country": "VARCHAR",
         "end_postal_code": "VARCHAR",

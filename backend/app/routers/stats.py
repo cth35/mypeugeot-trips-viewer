@@ -3,6 +3,43 @@ from typing import Optional, List
 from collections import OrderedDict
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
+from sqlalchemy import func
+from functools import wraps
+from threading import Lock
+
+# One Uvicorn process in Compose. Never retain database sessions or ORM rows.
+_cache = OrderedDict()
+_lock = Lock()
+_generation = 0
+
+
+def invalidate_stats():
+    global _generation
+    with _lock:
+        _generation += 1
+        _cache.clear()
+
+
+def cached(fn):
+    @wraps(fn)
+    def read(*args, **kwargs):
+        if args:
+            return fn(*args, **kwargs)
+        key = (fn.__name__, tuple((k, v) for k, v in kwargs.items() if k != "db"))
+        with _lock:
+            generation = _generation
+            if key in _cache:
+                _cache.move_to_end(key)
+                return _cache[key]
+        value = fn(**kwargs)
+        with _lock:
+            if generation == _generation and (not isinstance(value, list) or len(value) <= 2500):
+                _cache[key] = value
+                if len(_cache) > 24:
+                    _cache.popitem(last=False)
+        return value
+    return read
+
 
 from ..database import get_db
 from .. import models, schemas
@@ -26,6 +63,7 @@ def bucket_key(dt: datetime, period: str):
 
 
 @router.get("", response_model=List[schemas.StatBucket])
+@cached
 def get_stats(
     db: Session = Depends(get_db),
     period: str = Query("month", pattern="^(day|week|month|year)$"),
@@ -33,32 +71,20 @@ def get_stats(
     date_from: Optional[datetime] = None,
     date_to: Optional[datetime] = None,
 ):
-    trips = base_trip_query(db, vin, date_from, date_to).order_by(
-        models.Trip.start_date.asc()
-    ).all()
-
-    buckets: "OrderedDict[str, dict]" = OrderedDict()
-    for t in trips:
-        key, label = bucket_key(t.start_date, period)
-        if key not in buckets:
-            buckets[key] = {
-                "period": key,
-                "label": label,
-                "trip_count": 0,
-                "distance_km": 0.0,
-                "duration_min": 0.0,
-                "cost": 0.0,
-                "fuel_liters": 0.0,
-            }
-        b = buckets[key]
-        b["trip_count"] += 1
-        b["distance_km"] += t.distance_km or 0
-        b["duration_min"] += (t.travel_time_s or 0) / 60.0
-        b["cost"] += t.cost or 0
-        b["fuel_liters"] += t.fuel_liters or 0
-
+    T = models.Trip
+    # Group weeks by their Sunday, including weeks across New Year.
+    day = func.substr(T.start_date, 1, 10)
+    group = (func.date(day, "weekday 0") if period == "week" else
+             func.substr(T.start_date, 1, {"day": 10, "month": 7, "year": 4}[period]))
+    rows = base_trip_query(db, vin, date_from, date_to).with_entities(
+        func.min(T.start_date), func.count(), func.sum(T.distance_km),
+        func.sum(T.travel_time_s), func.sum(T.cost), func.sum(T.fuel_liters)
+    ).group_by(group).order_by(group).all()
     result = []
-    for b in buckets.values():
+    for first, count, distance, seconds, cost, liters in rows:
+        key, label = bucket_key(first, period)
+        b = dict(period=key, label=label, trip_count=count, distance_km=distance or 0,
+                 duration_min=(seconds or 0) / 60, cost=cost or 0, fuel_liters=liters or 0)
         avg_consumption = None
         avg_fuel_price = None
         avg_cost_per_km = None
@@ -84,6 +110,7 @@ def get_stats(
 
 
 @router.get("/recurring", response_model=List[schemas.RecurringRoute])
+@cached
 def get_recurring_routes(
     db: Session = Depends(get_db),
     vin: Optional[str] = None,
@@ -92,7 +119,11 @@ def get_recurring_routes(
     min_occurrences: int = Query(2, ge=2),
     limit: int = Query(15, ge=1, le=100),
 ):
-    trips = base_trip_query(db, vin, date_from, date_to).all()
+    T = models.Trip
+    trips = base_trip_query(db, vin, date_from, date_to).with_entities(
+        T.start_lat, T.start_lon, T.end_lat, T.end_lon, T.start_city, T.end_city,
+        T.start_street, T.end_street, T.distance_km, T.travel_time_s, T.cost, T.start_date
+    )
 
     def route_key(t):
         if valid_coord(t.start_lat, t.start_lon) and valid_coord(t.end_lat, t.end_lon):
@@ -144,35 +175,25 @@ def get_recurring_routes(
 
 
 @router.get("/records", response_model=schemas.RecordsOut)
+@cached
 def get_records(
     db: Session = Depends(get_db),
     vin: Optional[str] = None,
     date_from: Optional[datetime] = None,
     date_to: Optional[datetime] = None,
 ):
-    trips = base_trip_query(db, vin, date_from, date_to).all()
-    if not trips:
+    T = models.Trip
+    q = base_trip_query(db, vin, date_from, date_to)
+    longest = q.order_by(func.coalesce(T.distance_km, 0).desc(), T.id).first()
+    if not longest:
         return schemas.RecordsOut()
-
-    longest = max(trips, key=lambda t: t.distance_km or 0, default=None)
-
-    priced = [t for t in trips if t.cost is not None]
-    priciest = max(priced, key=lambda t: t.cost, default=None) if priced else None
-
-    with_consumption = [t for t in trips if t.consumption_l_100km is not None]
-    highest_consumption = (
-        max(with_consumption, key=lambda t: t.consumption_l_100km) if with_consumption else None
-    )
-    lowest_consumption = (
-        min(with_consumption, key=lambda t: t.consumption_l_100km) if with_consumption else None
-    )
-
-    speed_candidates = [
-        (t, t.distance_km / (t.travel_time_s / 3600))
-        for t in trips
-        if t.travel_time_s and t.travel_time_s > 0 and t.distance_km and t.distance_km > 0
-    ]
-    fastest_trip, fastest_kmh = max(speed_candidates, key=lambda pair: pair[1], default=(None, None))
+    priciest = q.filter(T.cost.isnot(None)).order_by(T.cost.desc(), T.id).first()
+    measured = q.filter(T.consumption_l_100km.isnot(None))
+    highest_consumption = measured.order_by(T.consumption_l_100km.desc(), T.id).first()
+    lowest_consumption = measured.order_by(T.consumption_l_100km, T.id).first()
+    speed = T.distance_km / (T.travel_time_s / 3600.0)
+    fastest_trip = q.filter(T.distance_km > 0, T.travel_time_s > 0).order_by(speed.desc(), T.id).first()
+    fastest_kmh = fastest_trip.distance_km / (fastest_trip.travel_time_s / 3600) if fastest_trip else None
 
     return schemas.RecordsOut(
         longest_distance=trip_to_out(longest) if longest else None,

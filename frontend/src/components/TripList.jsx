@@ -62,7 +62,7 @@ export default function TripList({
             </span>
             <span className="num shrink-0 text-mist-500">{fmtDate(t.start_date)}</span>
           </div>
-          <div className="num mt-1 grid grid-cols-[58px_60px_86px_58px_82px] gap-x-2 text-xs text-mist-500">
+          <div className="num mt-1 flex flex-wrap gap-x-3 text-xs text-mist-500">
             <span className="text-right">{t.distance_km.toFixed(1)} km</span>
             <span className="text-right">{fmtDuration(t.travel_time_s)}</span>
             <span className="text-right">

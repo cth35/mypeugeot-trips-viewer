@@ -1,3 +1,4 @@
+from .stats import invalidate_stats
 from fastapi import Request
 from starlette.datastructures import UploadFile as FormUpload
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -5,7 +6,7 @@ from starlette.responses import RedirectResponse
 import json
 import threading
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, UploadFile, File, HTTPException
 
@@ -43,7 +44,29 @@ def _update_job(job_id: str, **kwargs):
             _jobs[job_id].update(kwargs)
 
 
-def _run_import(job_id: str, data: list):
+def snapshot(trip):
+    info = {}
+    for key in ("fuelLevel", "fuelAutonomy", "distanceToNextMaintenance", "daysUntilNextMaintenance"):
+        n = trip.get(key)
+        if type(n) in (float, int) and 0 <= n < 10000000 and (key != "fuelLevel" or n <= 100):
+            info[key] = n
+    if isinstance(trip.get("maintenancePassed"), bool):
+        info["maintenancePassed"] = trip["maintenancePassed"]
+    if isinstance(trip.get("alerts"), list):
+        info["alertCount"] = len(trip["alerts"])
+    return json.dumps(info) if info else None
+
+
+_import_lock = threading.Lock()
+
+
+def _run_import(job_id, data, source):
+    with _import_lock:
+        _process(job_id, data, source)
+
+
+def _process(job_id, data, source):
+    enriched = 0
     db = SessionLocal()
     vehicles_imported = 0
     trips_imported = 0
@@ -70,8 +93,8 @@ def _run_import(job_id: str, data: list):
                 vehicles_imported += 1
 
             seen_ids = {
-                row[0]
-                for row in db.query(models.Trip.external_id).filter(
+                row.external_id: row
+                for row in db.query(models.Trip.id, models.Trip.external_id, models.Trip.telemetry, models.Trip.start_date).filter(
                     models.Trip.vehicle_id == vehicle.id
                 )
             }
@@ -80,6 +103,14 @@ def _run_import(job_id: str, data: list):
                 processed += 1
                 external_id = trip.get("id")
 
+                info = snapshot(trip)
+                old = seen_ids.get(external_id)
+                if old and info and not old.telemetry:
+                    incoming = parse_date((trip.get("start") or {}).get("date"))
+                    if incoming and incoming.replace(tzinfo=None) == old.start_date:
+                        db.query(models.Trip).filter_by(id=old.id).update({"telemetry": info}, synchronize_session=False)
+                        seen_ids[external_id] = None
+                        enriched += 1
                 if external_id is None or external_id in seen_ids:
                     trips_skipped += 1
                 else:
@@ -145,10 +176,11 @@ def _run_import(job_id: str, data: list):
                             consumption_l_100km=consumption,
                             price_fuel=price_fuel,
                             cost=cost,
+                            telemetry=info,
                             category_label=trip.get("categoryLabel"),
                         )
                         db.add(db_trip)
-                        seen_ids.add(external_id)
+                        seen_ids[external_id] = None
                         trips_imported += 1
 
                 if i % 100 == 0 or i == len(raw_trips) - 1:
@@ -161,7 +193,7 @@ def _run_import(job_id: str, data: list):
                         trips_anomalous=trips_anomalous,
                     )
 
-            db.commit()
+            db.flush()
             _update_job(
                 job_id,
                 processed=processed,
@@ -171,10 +203,17 @@ def _run_import(job_id: str, data: list):
                 trips_anomalous=trips_anomalous,
             )
 
+        db.add(models.ImportLog(created=datetime.now(timezone.utc), source=source,
+                                added=trips_imported, skipped=trips_skipped, enriched=enriched))
+        db.commit()
+        invalidate_stats()
         _update_job(job_id, status="done")
     except Exception as exc:  # noqa: BLE001
         db.rollback()
-        _update_job(job_id, status="error", error=str(exc))
+        _update_job(job_id, status="error", error="Import annulé. Vérifiez le format des trajets.")
+        db.add(models.ImportLog(created=datetime.now(timezone.utc), source=source,
+                                added=0, skipped=0, enriched=0, failed=1))
+        db.commit()
     finally:
         db.close()
 
@@ -223,7 +262,7 @@ async def _queue_import(file, shared=False):
             "error": None,
         }
 
-    thread = threading.Thread(target=_run_import, args=(job_id, data), daemon=True)
+    thread = threading.Thread(target=_run_import, args=(job_id, data, "Partage" if shared else "Manuel"), daemon=True)
     thread.start()
 
     return schemas.ImportJobStarted(job_id=job_id, total=total_trips)

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 260">
+<defs>
+<linearGradient id="body" x2="0" y2="1"><stop stop-color="#ecf6ff"/><stop offset=".48" stop-color="#82a8cd"/><stop offset=".52" stop-color="#466588"/><stop offset="1" stop-color="#223c5d"/></linearGradient>
+<linearGradient id="glass" x2=".8" y2="1"><stop stop-color="#6285ab"/><stop offset=".65" stop-color="#142941"/><stop offset="1" stop-color="#0b192c"/></linearGradient>
+<g id="tyre"><circle r="49" fill="#070e19" stroke="#324960" stroke-width="3"/><circle r="33" fill="url(#body)"/><circle r="26" fill="#122034" stroke="#abc6df" stroke-dasharray="4 10" stroke-width="9"/><circle r="9" fill="#a2c3dd"/></g>
+</defs>
+<ellipse cx="320" cy="228" rx="291" ry="12" opacity=".34"/>
+<path fill="url(#body)" d="M37 188L42 117 67 68 55 60Q192 27 339 51Q372 54 462 109Q555 118 591 145L604 193 576 205H62Z"/>
+<path fill="url(#glass)" d="M81 75Q194 43 327 60Q367 63 439 110L71 103Z"/>
+<path stroke="#0f2036" stroke-width="11" d="M161 57l-14 49M280 54l3 58"/>
+<path fill="none" stroke="#233d5b" stroke-width="2" d="M284 109l6 81M437 112l-6 79M204 188h222"/>
+<path d="M530 132l57 13 6 13-39-5Z" fill="#e1faff"/><path d="M42 117l64 5-23 13-43-4Z" fill="#fc786c"/>
+<path stroke="#c6def2" stroke-width="4" d="M233 126h29m119 2h30"/>
+<use href="#tyre" x="146" y="185"/><use href="#tyre" x="499" y="185"/>
+</svg>
