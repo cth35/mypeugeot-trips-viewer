@@ -6,7 +6,7 @@ Application self-hosted pour visualiser l'historique de trajets exporté depuis 
 
 ## Partage Android depuis MyPeugeot
 
-[Installation PWA et HTTPS sur Raspberry Pi](INSTALLATION-PWA.md) · [English instructions](INSTALLATION-PWA.md#android-sharing)
+[Configurer Caddy, installer le certificat et partager depuis MyPeugeot](#caddy-et-partage-android) · [Sauvegarde et mise à jour](INSTALLATION-PWA.md) · [English instructions](INSTALLATION-PWA.md#android-sharing)
 
 Installez **Peugeot Trips** dans Chrome Android sur une origine HTTPS de confiance. Dans MyPeugeot, choisissez **Données de conduite → Exporter → Peugeot Trips**. Le serveur importe le fichier partagé et le tableau de bord affiche les nouveaux trajets et les doublons. L’import manuel reste disponible en HTTP.
 
@@ -27,6 +27,8 @@ Installez **Peugeot Trips** dans Chrome Android sur une origine HTTPS de confian
 
 ## Démarrage
 
+Pour importer manuellement depuis un navigateur, utilisez le démarrage HTTP ci-dessous. Pour partager directement depuis MyPeugeot, passez à [Caddy et partage Android](#caddy-et-partage-android). Une seule commande Compose démarrera les trois services.
+
 ```bash
 docker compose up --build
 ```
@@ -36,6 +38,80 @@ Puis ouvrez **http://localhost:8095**.
 - Frontend (Nginx + React) sur le port `8095`, proxifie `/api` vers le backend.
 - Backend (FastAPI) en interne sur `8000`, persiste les données dans un volume Docker nommé (SQLite).
 - Un fichier `sample-export.json` est fourni pour tester l'import immédiatement.
+
+## Caddy et partage Android
+
+Cette configuration permet de sélectionner **Peugeot Trips** dans le menu de partage du téléphone. Caddy reçoit les connexions HTTPS sur le port `8445` du Raspberry Pi et les transmet à Nginx. L’accès HTTP sur `8095` reste disponible. Aucun nom de domaine ni transfert de port sur la box ne sont nécessaires.
+
+> **Réseau privé de confiance uniquement.** HTTPS chiffre le transfert mais ne contrôle pas qui peut utiliser l’API. Ne publiez aucun des deux ports sur Internet. Si le serveur contient déjà des trajets, [sauvegardez la base](INSTALLATION-PWA.md#mise-à-jour-sans-changer-de-base) et gardez le même projet Compose.
+
+### 1. Démarrer Caddy sur le Raspberry Pi
+
+Réservez une IP fixe au Raspberry Pi dans votre routeur. Remplacez `192.168.1.42` par cette IP dans les exemples. Depuis le répertoire contenant `docker-compose.yml`, ajoutez ou modifiez cette ligne dans `.env` sans écraser les autres réglages.
+
+```dotenv
+PI_IP=192.168.1.42
+```
+
+Démarrez les services et vérifiez que `frontend`, `backend` et `https` fonctionnent.
+
+```sh
+docker compose -f docker-compose.yml -f compose.https.yml up -d --build
+docker compose -f docker-compose.yml -f compose.https.yml ps
+```
+
+Le [Caddyfile](Caddyfile) fourni utilise `tls internal` pour créer les certificats locaux et `default_sni {$PI_IP}` pour sélectionner le bon certificat lors d’un accès direct par IP. Conservez les deux options `-f` lors des mises à jour.
+
+### 2. Récupérer le certificat de l’autorité locale
+
+```sh
+docker compose -f docker-compose.yml -f compose.https.yml cp https:/data/caddy/pki/authorities/local/root.crt ./peugeot-ca.crt
+openssl x509 -in peugeot-ca.crt -noout -fingerprint -sha256
+curl --cacert ./peugeot-ca.crt https://192.168.1.42:8445/api/health
+```
+
+La dernière commande doit renvoyer `{"status":"ok"}`. Si le certificat est introuvable au premier démarrage, attendez quelques secondes puis relancez la copie.
+
+> Installer une autorité de certification étend la confiance du téléphone au-delà de cette application. Faites-le uniquement si vous contrôlez le Raspberry Pi et protégez le volume `caddy_data`. Transférez uniquement **peugeot-ca.crt** par un canal de confiance, par exemple par USB. Ne copiez jamais la clé privée. Si vous disposez déjà d’un reverse proxy HTTPS reconnu, utilisez-le à la place et passez à l’étape 4.
+
+### 3. Installer le certificat sur Android
+
+1. Copiez `peugeot-ca.crt` dans **Téléchargements** sur le téléphone.
+2. Sur Samsung, ouvrez **Paramètres → Sécurité et confidentialité → Autres paramètres de sécurité → Installer depuis le stockage**. Les intitulés varient selon One UI. Recherchez « Certificat AC » ou « Certificat CA » si nécessaire.
+3. Choisissez **Certificat AC** (autorité de certification), confirmez avec le code du téléphone et sélectionnez `peugeot-ca.crt`. Si une empreinte SHA-256 est affichée, comparez-la à celle du Raspberry Pi.
+4. Connectez le téléphone au Wi-Fi local. Dans Chrome, ouvrez `https://192.168.1.42:8445/api/health`. Vérifiez la réponse sans ignorer d’alerte de certificat.
+
+Si vous abandonnez cette configuration, retirez cette autorité de certification des paramètres du téléphone.
+
+### 4. Installer Peugeot Trips dans Chrome
+
+1. Ouvrez `https://192.168.1.42:8445/` sur le téléphone.
+2. Dans le menu **⋮**, choisissez **Ajouter à l’écran d’accueil → Installer**. Un simple raccourci ne suffit pas pour apparaître dans les destinations de partage.
+3. Attendez la fin de l’installation et ouvrez **Peugeot Trips** depuis son icône.
+
+### 5. Envoyer un export depuis MyPeugeot
+
+1. Gardez le téléphone connecté au réseau du Raspberry Pi.
+2. Dans **MyPeugeot**, ouvrez **Paramètres → Données de conduite → Exporter**.
+3. Dans le menu de partage Android, sélectionnez **Peugeot Trips**, éventuellement sous **Plus**. Ce choix envoie immédiatement le fichier `.myp` au serveur.
+4. Le tableau de bord affiche la progression, puis le nombre de trajets importés et ignorés. Repartager le même export sans nouveau trajet doit donner **0 trajet importé**.
+
+L’export reste manuel. Aucun service d’accessibilité ni seconde connexion Bluetooth ne sont nécessaires. Si le serveur est inaccessible, le transfert n’est pas mis en attente. Vérifiez le dernier import et recommencez une fois reconnecté.
+
+### Dépannage
+
+| Symptôme | Vérification |
+|---|---|
+| `address already in use` | Dans [compose.https.yml](compose.https.yml), remplacez le port hôte `8445` par un port libre, gardez le port interne `443` et relancez Compose. Adaptez ensuite les URL. |
+| `Client sent an HTTP request to an HTTPS server` | Tapez explicitement `https://` devant l’adresse sur le port 8445. |
+| `ERR_SSL_PROTOCOL_ERROR` | Vérifiez `PI_IP` et la présence de `default_sni {$PI_IP}` dans le bloc global du Caddyfile. Après modification, exécutez la commande ci-dessous. |
+| Certificat non reconnu | Vérifiez que le certificat installé provient du volume Caddy actuel. Si ce volume a été recréé, retirez l’ancienne autorité et répétez les étapes 2 et 3. |
+| Peugeot Trips absent du partage | Vérifiez que Chrome ouvre `/manifest.json` sur la même adresse HTTPS et que la PWA a été installée. Testez le partage d’un fichier `.myp` depuis **Mes fichiers**. |
+
+```sh
+docker compose -f docker-compose.yml -f compose.https.yml up -d --force-recreate --no-deps https
+docker compose -f docker-compose.yml -f compose.https.yml logs --tail=30 https
+```
 
 ## Utilisation
 
