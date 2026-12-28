@@ -18,14 +18,31 @@ export default function ImportPanel({ onImported }) {
         setJob(status);
         if (status.status !== "running") {
           clearInterval(pollRef.current);
-          if (status.status === "done") onImported?.();
+          if (status.status === "done") imported.current?.();
         }
       } catch (err) {
         clearInterval(pollRef.current);
         setJob({ status: "error", error: err.message });
       }
     }, POLL_MS);
-  }, [onImported]);
+  }, []);
+
+  const share = useRef(new URLSearchParams(location.search).get("share"));
+  const imported = useRef(onImported);
+  imported.current = onImported;
+  useEffect(() => {
+    const id = share.current;
+    if (!id) return;
+    const url = new URL(location.href);
+    url.searchParams.delete("share");
+    history.replaceState(history.state, "", url);
+    if (!/^[a-f0-9]{32}$/.test(id)) {
+      setJob({ status: "error", error: id === "refused" ? "Partage externe refusé." : "Partage invalide. Choisis un seul export MyPeugeot." });
+      return;
+    }
+    setJob({status:"running", processed:0, total:0});
+    poll(id);
+  }, [poll]);
 
   async function handleFile(file) {
     if (!file) return;
@@ -59,11 +76,11 @@ export default function ImportPanel({ onImported }) {
         handleFile(e.dataTransfer.files?.[0]);
       }}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <input
           ref={inputRef}
           type="file"
-          accept="application/json,.json"
+          accept="application/json,.json,.myp"
           className="hidden"
           onChange={(e) => handleFile(e.target.files?.[0])}
         />
@@ -72,10 +89,10 @@ export default function ImportPanel({ onImported }) {
           disabled={busy}
           className="shrink-0 rounded bg-cobalt-500 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-cobalt-600 disabled:opacity-50"
         >
-          {busy ? "Import en cours…" : "Importer un export JSON"}
+          {busy ? "Import en cours…" : "Importer .myp ou JSON"}
         </button>
 
-        {!job && <span className="text-sm text-mist-500">ou glissez-déposez un fichier .json ici</span>}
+        {!job && <span className="text-sm text-mist-500">ou déposez un export ici</span>}
 
         {job?.status === "error" && (
           <span className="text-sm text-red-400">{job.error || "Échec de l'import."}</span>

@@ -4,9 +4,17 @@ Application self-hosted pour visualiser l'historique de trajets exporté depuis 
 
 ![Stack](https://img.shields.io/badge/backend-FastAPI%20%2B%20SQLite-009688) ![Stack](https://img.shields.io/badge/frontend-React%20%2B%20Vite-61DAFB) ![Docker](https://img.shields.io/badge/deploy-docker%20compose-2496ED)
 
+## Partage Android depuis MyPeugeot
+
+[Installation PWA et HTTPS sur Raspberry Pi](INSTALLATION-PWA.md) · [English instructions](INSTALLATION-PWA.md#android-sharing)
+
+Installez **Peugeot Trips** dans Chrome Android sur une origine HTTPS de confiance. Dans MyPeugeot, choisissez **Données de conduite → Exporter → Peugeot Trips**. Le serveur importe le fichier partagé et le tableau de bord affiche les nouveaux trajets et les doublons. L’import manuel reste disponible en HTTP.
+
+**Réseau privé uniquement.** L’API ne demande pas d’authentification, y compris pour effacer les données. Ne publiez pas le serveur sur Internet.
+
 ## Fonctionnalités
 
-- **Import de fichier JSON** avec barre de progression (import en tâche de fond, adapté à plusieurs années de données), déduplication automatique par identifiant de trajet.
+- **Import de fichiers .myp et .json** avec barre de progression (import en tâche de fond, adapté à plusieurs années de données), déduplication automatique par identifiant de trajet.
 - **Statistiques par période** : Jour / Semaine / Mois / Année, avec sélecteur de plage rapide façon Grafana (24h, 72h, 7j, 30j, 3 mois, tout).
 - **KPI** : nombre de trajets, coût carburant, coût au km, consommation moyenne, distance, durée cumulée.
 - **Graphiques** : distance & coût par période, évolution du prix moyen du carburant.

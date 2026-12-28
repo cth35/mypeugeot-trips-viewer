@@ -1,0 +1,15 @@
+services:
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - frontend
+    environment:
+      PI_IP: "${PI_IP:?Définir PI_IP dans .env}"
+    ports:
+      - "${PI_IP}:8445:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+volumes:
+  caddy_data:
