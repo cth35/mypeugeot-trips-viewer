@@ -1,3 +1,7 @@
+from fastapi import Request
+from starlette.datastructures import UploadFile as FormUpload
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.responses import RedirectResponse
 import json
 import threading
 import uuid
@@ -177,6 +181,10 @@ def _run_import(job_id: str, data: list):
 
 @router.post("", response_model=schemas.ImportJobStarted)
 async def import_file(file: UploadFile = File(...)):
+    return await _queue_import(file)
+
+
+async def _queue_import(file, shared=False):
     raw = await file.read()
     try:
         data = json.loads(raw)
@@ -190,6 +198,13 @@ async def import_file(file: UploadFile = File(...)):
             status_code=400,
             detail="Format JSON inattendu : une liste de véhicules est attendue.",
         )
+
+    if shared and (not data or not all(
+        isinstance(v, dict) and isinstance(v.get("vin"), str) and v["vin"].strip()
+        and isinstance(v.get("trips"), list)
+        and all(isinstance(t, dict) for t in v["trips"]) for v in data
+    )):
+        raise ValueError("Format MyPeugeot attendu")
 
     total_trips = sum(
         len(v.get("trips", [])) for v in data if isinstance(v, dict)
@@ -221,3 +236,23 @@ def import_status(job_id: str):
     if not job:
         raise HTTPException(status_code=404, detail="Import introuvable.")
     return schemas.ImportJobStatus(**job)
+
+
+@router.post("/share")
+async def receive_share(request: Request):
+    """Android Web Share Target. Redirect to GET so reloading never repeats the POST."""
+    def redirect(value):
+        return RedirectResponse("/?share=" + value, status_code=303,
+                                headers={"Cache-Control": "no-store"})
+
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        return redirect("refused")
+    try:
+        async with request.form(max_files=1, max_fields=4) as form:
+            uploaded = form.get("file")
+            if not isinstance(uploaded, FormUpload):
+                return redirect("invalid")
+            job = await _queue_import(uploaded, shared=True)
+    except (ValueError, HTTPException, StarletteHTTPException, RecursionError):
+        return redirect("invalid")
+    return redirect(job.job_id)

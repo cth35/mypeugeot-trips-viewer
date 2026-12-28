@@ -1,0 +1,8 @@
+{
+    default_sni {$PI_IP}
+}
+
+https://{$PI_IP} {
+    tls internal
+    reverse_proxy frontend:80
+}
