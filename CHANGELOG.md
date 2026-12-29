@@ -1,5 +1,11 @@
 # Historique
 
+## v2.1.0
+
+- Comparaison des six indicateurs mensuels avec le mois précédent ou le même mois un an plus tôt.
+- Calendrier d’activité annuel et vue mensuelle mobile, avec accès aux trajets du jour.
+- Suivi de la jauge et estimation des pleins par véhicule, avec capacité configurable et exclusions réversibles.
+
 ## v2.0.2
 
 - Alignement des dates et des zones de survol avec les barres et les points dans les deux graphiques de Trajets.
@@ -20,4 +26,3 @@
 
 - Import MyPeugeot, analyse des trajets et cartes.
 - Déploiement Docker Compose, HTTPS via Caddy et partage Android.
-

@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 
 from .database import Base, engine
-from .routers import import_data, trips, stats, geocode
+from .routers import import_data, trips, stats, geocode, fuel
 
 
 def _ensure_schema():
@@ -51,6 +51,7 @@ app.include_router(import_data.router)
 app.include_router(trips.router)
 app.include_router(stats.router)
 app.include_router(geocode.router)
+app.include_router(fuel.router)
 
 
 @app.get("/api/health")

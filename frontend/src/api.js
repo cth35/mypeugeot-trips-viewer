@@ -91,3 +91,12 @@ export async function deleteAllTrips() {
 export function getOverview(vin) {
   return fetch(BASE_URL + "/overview?vin=" + encodeURIComponent(vin)).then(handle);
 }
+
+export function fuelRequest(vin, path, body) {
+  const params = new URLSearchParams({vin});
+  if (typeof body === "string") params.set("month", body);
+  const options = typeof body === "string" ? {} : {
+    method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body)
+  };
+  return fetch(BASE_URL+"/fuel"+path+"?"+params, options).then(handle);
+}
