@@ -85,3 +85,14 @@ class ImportLog(Base):
     skipped = Column(Integer, nullable=False)
     enriched = Column(Integer, nullable=False)
     failed = Column(Integer, nullable=False, default=0)
+
+
+class FuelSettings(Base):
+    __tablename__ = "fuel_settings"
+    vehicle_id = Column(Integer, ForeignKey("vehicles.id"), primary_key=True)
+    capacity = Column(Float, nullable=False)
+
+
+class IgnoredFill(Base):
+    __tablename__ = "ignored_fills"
+    trip_id = Column(Integer, ForeignKey("trips.id"), primary_key=True)

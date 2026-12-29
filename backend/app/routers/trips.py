@@ -49,6 +49,8 @@ def list_trips(
 
 @router.delete("/trips")
 def delete_all_trips(db: Session = Depends(get_db)):
+    db.query(models.IgnoredFill).delete()
+    db.query(models.FuelSettings).delete()
     db.query(models.Trip).delete()
     db.query(models.Vehicle).delete()
     db.query(models.ImportLog).delete()

@@ -1,3 +1,5 @@
+import { TrendingUp, TrendingDown } from "lucide-react";
+import {metrics, change} from "./analysis";
 import { scaleBand } from "d3-scale";
 import { useState } from "react";
 import { calendarDays, series, axis } from "./calendar";
@@ -39,23 +41,11 @@ function Kpi({ label, value, unit, accent }) {
   );
 }
 
-export default function StatsDashboard({ buckets, loading, home, month, title, history }) {
-  const totals = buckets.reduce(
-    (acc, b) => {
-      acc.cost += b.cost;
-      acc.distance += b.distance_km;
-      acc.duration += b.duration_min;
-      acc.tripCount += b.trip_count;
-      acc.fuelWeightedConsumption += (b.avg_consumption_l_100km || 0) * b.distance_km;
-      return acc;
-    },
-    { cost: 0, distance: 0, duration: 0, tripCount: 0, fuelWeightedConsumption: 0 }
-  );
-  const avgConsumption = totals.distance
-    ? totals.fuelWeightedConsumption / totals.distance
-    : null;
-  const avgCostPerKm = totals.distance ? totals.cost / totals.distance : null;
-
+export default function StatsDashboard({ buckets, loading, home, month, title, history, reference, compare }) {
+  const [tripCount,distance,duration,avgConsumption,cost,avgCostPerKm]=metrics(buckets);
+  const totals={tripCount,distance,duration,cost};
+  const current=home ? metrics(buckets.filter(b=>!compare.cutoff || b.period<=compare.cutoff)) : [];
+  const previous=metrics(reference||[]);
   const chartData = home ? calendarDays(month,buckets) : series(buckets);
 
   if(home) return <>
@@ -64,7 +54,10 @@ export default function StatsDashboard({ buckets, loading, home, month, title, h
         ["Trajets",totals.tripCount,""],["Distance",fmt(totals.distance),"km"],
         ["Durée",formatDuration(Math.round(totals.duration)),""],
         ["Consommation",fmt(avgConsumption,2),"L/100 km"],["Carburant",fmt(totals.cost,2),"€"],["Coût/km",avgCostPerKm==null?"—":avgCostPerKm.toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:3}),"€"]
-      ].map(([label,n,u])=><div key={label}><span>{label}</span><strong>{loading?"…":n} <em>{u}</em></strong></div>)}</div>
+      ].map(([label,n,u],i)=><div key={label}><span>{label}</span><strong>{loading?"…":n} <em>{u}</em></strong>
+        <Trend index={i} value={current[i]} base={previous[i]} label={compare.label}
+          available={!loading && buckets.length>0 && reference.length>0}/>
+      </div>)}</div>
     </section>
     <div className="bottom"><section className="box chart"><h2>Distance par jour</h2>
       {loading ? <p>Chargement…</p> :
@@ -201,4 +194,16 @@ function PeriodChart({kind,rows,scale,drag,setDrag,finish,reset}) {
         </div>}
       </div>}
   </section>;
+}
+
+function Trend({index,value,base,label,available}) {
+  const delta=available?change(value,base):null;
+  if(delta==null)return <div className="trend" title="Référence absente ou nulle">—</div>;
+  const rounded=Math.round(delta*10)/10;
+  const Icon=rounded>0?TrendingUp:TrendingDown;
+  const unit=["trajets","km","min","L/100 km","€","€/km"][index];
+  return <div className={"trend "+(index<3 || !rounded?"neutral":rounded<0?"gain":"rise")}
+    title={label+" · "+fmt(base,3)+" "+unit}>
+    {rounded!==0 && <Icon size={15}/>}{rounded>0?"+":""}{fmt(rounded)} %
+  </div>;
 }

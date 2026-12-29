@@ -12,6 +12,27 @@ Installez **Peugeot Trips** dans Chrome Android sur une origine HTTPS de confian
 
 **Réseau privé uniquement.** L’API ne demande pas d’authentification, y compris pour effacer les données. Ne publiez pas le serveur sur Internet.
 
+## Nouveautés de la v2.1
+
+- **Accueil** — choisissez le mois précédent ou le même mois de l’année précédente. Pour le mois en cours, les variations se limitent aux jours communs déjà écoulés, jour courant inclus. Les totaux restent ceux du mois affiché. Une référence absente ou nulle donne un tiret.
+- **Trajets → Activité** — sélectionnez une année et un indicateur (distance, nombre de trajets, durée ou coût). Sur petit écran, choisissez un mois pour voir ses jours. Sélectionnez une date puis un trajet pour accéder à la carte. Comme les statistiques, les jours correspondent au début du trajet en UTC.
+- **Carburant** — sélectionnez un véhicule si nécessaire, puis indiquez la capacité du réservoir en litres. Choisissez un mois. Les relevés proviennent du champ `fuelLevel` des exports et sont interprétés comme des pourcentages. Réimportez un export récent si les anciens trajets ne contiennent pas encore la jauge.
+
+Une hausse d’au moins **10 points** entre deux relevés connus indique un plein probable, attribué au trajet du second relevé. La hausse nette multipliée par la capacité et divisée par 100 donne un volume approximatif. La consommation entre relevés, les arrondis et les trajets manquants influencent le résultat. Le prix au litre enregistré pour le second trajet sert à estimer le montant. Si un prix manque, le total des dépenses reste indisponible. Les dépenses estimées à la pompe peuvent donc différer du coût du carburant consommé sur l’accueil.
+
+**Exclure** et **Restaurer** permettent de corriger les faux positifs sans modifier les trajets. La distance additionne les kilomètres importés depuis le précédent plein retenu, y compris si celui-ci appartient à un autre mois. La capacité et les exclusions sont partagées entre appareils, conservées dans SQLite et supprimées lors de l’effacement complet des données.
+
+### Mise à jour depuis la v2.0.x
+
+Sauvegardez la base comme indiqué ci-dessous. Conservez le nom du projet Compose, les fichiers de configuration et les volumes. Une fois la v2.1 intégrée à `main`, depuis le dossier du dépôt avec les options Compose habituelles (y compris Caddy si utilisé), lancez les commandes suivantes.
+
+```bash
+git pull --ff-only
+docker compose up -d --build --force-recreate
+```
+
+Le backend crée automatiquement deux tables supplémentaires au démarrage. Aucun réimport obligatoire. L’adresse de la PWA et sa cible de partage restent identiques.
+
 ## Nouveautés de la v2.0
 
 L’accueil affiche les données du dernier trajet importé, le bilan du mois et les trois derniers imports. Les indicateurs ne sont pas transmis en direct par le véhicule. Un tiret indique une valeur absente. Les résultats statistiques sont mis en cache dans le processus du serveur et recalculés après import ou suppression. Conservez un seul processus Uvicorn.
@@ -251,4 +272,3 @@ En mode `npm run dev`, le frontend proxifie `/api` vers `http://backend:8000` (a
 ## License
 
 Projet personnel, sans licence spécifique définie — à adapter selon vos besoins si vous le rendez public.
-

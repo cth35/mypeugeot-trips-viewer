@@ -1,4 +1,8 @@
-import {House,Car,Map as MapIcon,History as Clock} from "lucide-react";
+import Activity from "./components/Activity";
+import FuelView from "./components/FuelView";
+import { comparison } from "./components/analysis";
+import "./v21.css";
+import {Fuel,House,Car,Map as MapIcon,History as Clock} from "lucide-react";
 import {Hero,History,Month} from "./Overview";
 import {getOverview} from "./api";
 import { useEffect, useMemo, useState, useCallback } from "react";
@@ -16,6 +20,10 @@ import RecordsPanel from "./components/RecordsPanel.jsx";
 export default function App() {
   const [page,setPage]=useState(new URLSearchParams(location.search).has("share") ? 3 : 0);
   const [month,setMonth]=useState(()=>new Date());
+  const [activity,setActivity]=useState(false);
+  const [offset,setOffset]=useState(1);
+  const [reference,setReference]=useState([]);
+  const compare=comparison(month,offset);
   const [info,setInfo]=useState({imports:[]});
   const [error,setError]=useState("");
   const go = n=>{setPage(n);window.scrollTo(0,0)};
@@ -58,7 +66,7 @@ export default function App() {
     return ()=>{active=false};
   },[page,filters,search,refreshKey]);
   useEffect(()=>{
-    if(page>1)return;
+    if(page>1 || (page===1 && activity))return;
     let active=true;
     setStatsLoading(true);
     setBuckets([]);
@@ -68,7 +76,17 @@ export default function App() {
       .catch(()=>active&&setError("Lecture des statistiques impossible."))
       .finally(()=>active&&setStatsLoading(false));
     return ()=>{active=false};
-  },[month,filters,page,period,refreshKey,vin]);
+  },[month,filters,page,period,refreshKey,vin,activity]);
+
+  useEffect(()=>{
+    if(page!==0)return;
+    let active=true;
+    setReference([]);
+    getStats({vin,period:"day",...comparison(month,offset).params})
+      .then(rows=>{if(active)setReference(rows)})
+      .catch(()=>{if(active)setError("Comparaison indisponible.")});
+    return ()=>{active=false};
+  },[page,month,offset,refreshKey,vin]);
 
   useEffect(() => {
     setSelectedTrip(null);
@@ -108,8 +126,8 @@ export default function App() {
   return (
     <main className="shell">
       <header className="top">
-        <button className="brand" onClick={()=>go(0)}><img src="/trips-192.png" alt=""/>Peugeot Trips <small>V2.0.2</small></button>
-        <nav>{[[House,"Accueil"],[Car,"Trajets"],[MapIcon,"Carte"],[Clock,"Imports"]].map(([Icon,name],i)=>
+        <button className="brand" onClick={()=>go(0)}><img src="/trips-192.png" alt=""/>Peugeot Trips <small>V2.1</small></button>
+        <nav>{[[House,"Accueil",0],[Car,"Trajets",1],[Fuel,"Carburant",4],[MapIcon,"Carte",2],[Clock,"Imports",3]].map(([Icon,name,i])=>
           <button key={i} aria-current={page===i?"page":undefined} onClick={()=>go(i)}><Icon size={20}/>{name}</button>)}</nav>
         <div className="importer"><ImportPanel onImported={() => setRefreshKey(k=>k+1)} /></div>
       </header>
@@ -129,17 +147,29 @@ export default function App() {
       {page===0 && <>
         <Hero {...info} multi={vehicles.length>1} go={openImports}/>
         <StatsDashboard buckets={buckets} loading={statsLoading} home month={month}
-          title={<Month month={month} setMonth={setMonth}/>}
+          reference={reference} compare={compare}
+          title={<div className="comparison"><Month month={month} setMonth={setMonth}/>
+            <select aria-label="Comparer avec" value={offset} onChange={e=>setOffset(+e.target.value)}>
+              {[1,12].map(n=><option key={n} value={n}>vs {comparison(month,n).label}</option>)}
+            </select></div>}
           history={<History rows={info.imports} go={openImports}/>}/>
       </>}
       {page===3 && <>
         <History rows={info.imports}/>
         <p>Les 100 derniers imports de tous les véhicules sont conservés à l’écran. Les trajets déjà présents peuvent être complétés sans créer de doublons.</p>
         <details><summary>Gestion des données</summary>
-          <button onClick={handleReset} className="text-red-400 py-4">Effacer les trajets et l’historique de tous les véhicules</button>
+          <button onClick={handleReset} className="text-red-400 py-4">Effacer les trajets, les imports et les réglages carburant de tous les véhicules</button>
         </details>
       </>}
-      {(page===1 || page===2) && <>
+      {page===4 && (vin || vehicles.length===1 ?
+        <FuelView key={(vin||vehicles[0].vin)+":"+refreshKey} vin={vin||vehicles[0].vin}/>
+        : <p>{vehicles.length?"Sélectionnez un véhicule pour suivre son réservoir.":"Importez un fichier MyPeugeot pour afficher le carburant."}</p>)}
+      {page===1 && <div className="vrow"><h2>Trajets</h2><div className="segments">
+        <button aria-pressed={!activity} onClick={()=>setActivity(false)}>Statistiques</button>
+        <button aria-pressed={activity} onClick={()=>setActivity(true)}>Activité</button>
+      </div></div>}
+      {page===1 && activity && <Activity vin={vin} refresh={refreshKey} onTrip={selectTripAndShowMap}/>}
+      {((page===1 && !activity) || page===2) && <>
       <div className="flex flex-wrap items-center gap-3">
         <QuickRangeSelector active={quickRange} onSelect={applyQuickRange} onClear={clearQuickRange} />
       </div>
@@ -185,7 +215,7 @@ export default function App() {
 
       </div>
       </>}
-      {page===1 && <>
+      {page===1 && !activity && <>
       <StatsDashboard key={period} buckets={buckets} loading={statsLoading} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
