@@ -56,6 +56,7 @@ class Trip(Base):
     price_fuel = Column(Float, nullable=True)
     cost = Column(Float, nullable=True)
     category_label = Column(String, nullable=True)
+    telemetry = Column(String, nullable=True)
 
     vehicle = relationship("Vehicle", back_populates="trips")
 
@@ -73,3 +74,14 @@ class GeocodeCache(Base):
     lat = Column(Float, nullable=True)
     lon = Column(Float, nullable=True)
     resolved_at = Column(DateTime, nullable=False)
+
+
+class ImportLog(Base):
+    __tablename__ = "import_log"
+    id = Column(Integer, primary_key=True)
+    created = Column(DateTime, nullable=False)
+    source = Column(String, nullable=False)
+    added = Column(Integer, nullable=False)
+    skipped = Column(Integer, nullable=False)
+    enriched = Column(Integer, nullable=False)
+    failed = Column(Integer, nullable=False, default=0)

@@ -36,7 +36,7 @@ function Kpi({ label, value, unit, accent }) {
   );
 }
 
-export default function StatsDashboard({ buckets, loading }) {
+export default function StatsDashboard({ buckets, loading, home, title, history }) {
   const totals = buckets.reduce(
     (acc, b) => {
       acc.cost += b.cost;
@@ -54,12 +54,32 @@ export default function StatsDashboard({ buckets, loading }) {
   const avgCostPerKm = totals.distance ? totals.cost / totals.distance : null;
 
   const chartData = buckets.map((b) => ({
-    label: b.label,
+    label: home ? b.period.slice(-2) : b.label,
     distance: b.distance_km,
     cost: b.cost,
     consumption: b.avg_consumption_l_100km,
     price: b.avg_fuel_price,
   }));
+
+  if(home) return <>
+    <section className="box bilan">{title}
+      <div className="kpis">{[
+        ["Trajets",totals.tripCount,""],["Distance",fmt(totals.distance),"km"],
+        ["Durée",formatDuration(Math.round(totals.duration)),""],
+        ["Consommation",fmt(avgConsumption,2),"L/100 km"],["Carburant",fmt(totals.cost,2),"€"],["Coût/km",avgCostPerKm==null?"—":avgCostPerKm.toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:3}),"€"]
+      ].map(([label,n,u])=><div key={label}><span>{label}</span><strong>{loading?"…":n} <em>{u}</em></strong></div>)}</div>
+    </section>
+    <div className="bottom"><section className="box chart"><h2>Distance par jour</h2>
+      {!chartData.length ? <p>{loading?"Chargement…":"Aucun trajet ce mois-ci. Choisissez un autre mois ou importez un export."}</p> :
+      <ResponsiveContainer width="100%" height={198}><ComposedChart data={chartData} margin={{top:15,right:10}}>
+        <CartesianGrid vertical={false} stroke="#31405a" strokeDasharray="4 5"/>
+        <XAxis dataKey="label" stroke="#96a9c5" fontSize={12} tickLine={false}/>
+        <YAxis unit=" km" width={60} stroke="#96a9c5" fontSize={11} axisLine={false} tickLine={false}/>
+        <Tooltip cursor={{fill:"#19304c"}} contentStyle={{background:"#122138",border:"1px solid #354969"}} formatter={v=>[fmt(v)+" km","Distance"]} labelFormatter={v=>"Jour "+v}/>
+        <Bar dataKey="distance" fill="#337fff" maxBarSize={38} radius={[4,4,0,0]}/>
+      </ComposedChart></ResponsiveContainer>}
+    </section>{history}</div>
+  </>;
 
   return (
     <div className="space-y-4">

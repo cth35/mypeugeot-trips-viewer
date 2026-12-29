@@ -1,5 +1,8 @@
+import json
+from ..query_utils import as_utc
 from datetime import datetime
 from typing import Optional, List
+from .stats import invalidate_stats
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
@@ -48,5 +51,20 @@ def list_trips(
 def delete_all_trips(db: Session = Depends(get_db)):
     db.query(models.Trip).delete()
     db.query(models.Vehicle).delete()
+    db.query(models.ImportLog).delete()
     db.commit()
+    invalidate_stats()
     return {"status": "ok"}
+
+
+@router.get("/overview")
+def overview(vin: Optional[str] = None, db: Session = Depends(get_db)):
+    latest = base_trip_query(db, vin).order_by(models.Trip.start_date.desc(), models.Trip.id.desc()).first()
+    vehicle = None
+    if latest:
+        vehicle = dict(vin=latest.vehicle.vin, date=as_utc(latest.end_date or latest.start_date),
+                       mileage=latest.end_mileage, **json.loads(latest.telemetry or "{}"))
+    imports = db.query(models.ImportLog).order_by(models.ImportLog.id.desc()).limit(100).all()
+    return dict(vehicle=vehicle, imports=[
+        dict(id=row.id, date=as_utc(row.created), added=row.added, skipped=row.skipped,
+             enriched=row.enriched, failed=bool(row.failed), source=row.source) for row in imports])

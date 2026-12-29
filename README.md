@@ -12,6 +12,48 @@ Installez **Peugeot Trips** dans Chrome Android sur une origine HTTPS de confian
 
 **Réseau privé uniquement.** L’API ne demande pas d’authentification, y compris pour effacer les données. Ne publiez pas le serveur sur Internet.
 
+## Nouveautés de la v2.0
+
+L’accueil affiche les données du dernier trajet importé, le bilan du mois et les trois derniers imports. Les indicateurs ne sont pas transmis en direct par le véhicule. Un tiret indique une valeur absente. Les résultats statistiques sont mis en cache dans le processus du serveur et recalculés après import ou suppression. Conservez un seul processus Uvicorn.
+
+![Accueil sur ordinateur avec des données de démonstration](docs/pc.jpg)
+
+[Aperçu mobile](docs/mobile.jpg) · [Historique des versions](CHANGELOG.md)
+
+## Mise à jour depuis la v1.0
+
+Conservez le répertoire, le nom du projet Compose, le fichier `.env`, les ports et les volumes existants. Si vous utilisiez `-p`, reprenez ce même nom à chaque commande. Un autre projet peut ouvrir une base vide. N’utilisez pas `down -v`.
+
+Avant de changer de version, attendez la fin des imports et sauvegardez la base. Depuis le répertoire de la v1, sur le Raspberry Pi, avec le service backend en fonctionnement, exécutez les commandes suivantes. Pour Caddy, reprenez vos options Compose habituelles.
+
+```bash
+umask 077
+docker compose exec -T backend python -c 'import sqlite3,os; db=sqlite3.connect(os.environ["DATABASE_PATH"]); db.backup(sqlite3.connect("/tmp/trips-backup.db"))' &&
+docker compose cp backend:/tmp/trips-backup.db "../trips-v1-$(date +%Y%m%d-%H%M%S).db"
+```
+
+Vérifiez la sauvegarde et conservez-la en lieu sûr. Mettez à jour le code dans le même dossier puis reconstruisez les deux services ensemble.
+
+```bash
+docker compose up -d --build --force-recreate backend frontend
+# Si Caddy est activé, utilisez à la place
+docker compose -f docker-compose.yml -f compose.https.yml up -d --build --force-recreate
+```
+
+Vérifiez `/api/health`, le nombre de trajets et le partage Android. Réimportez éventuellement le dernier fichier MyPeugeot pour compléter les données manquantes. L’historique des imports commence avec la v2. Pour revenir en arrière, arrêtez la v2, conservez sa base séparément puis restaurez le code v1 et la sauvegarde v1 dans le volume initial avant de redémarrer.
+
+## Personnalisation du véhicule
+
+Pour une installation avec un seul véhicule, créez `frontend/.env.local` et déposez éventuellement votre photo dans `frontend/public/vehicle-local.png` (également possible en .jpg ou .webp). Sans configuration, un dessin générique est fourni.
+
+```dotenv
+VITE_VEHICLE_NAME=Peugeot 308 SW
+VITE_VEHICLE_DETAILS=1.6 BlueHDi 100 · 2016
+VITE_VEHICLE_IMAGE=vehicle-local.png
+```
+
+Reconstruisez avec `docker compose up -d --build --no-deps frontend`. Ces paramètres et cette image sont visibles par les visiteurs du tableau de bord. N’y placez aucun secret. Les fichiers locaux indiqués sont ignorés par Git.
+
 ## Fonctionnalités
 
 - **Import de fichiers .myp et .json** avec barre de progression (import en tâche de fond, adapté à plusieurs années de données), déduplication automatique par identifiant de trajet.
@@ -119,7 +161,7 @@ docker compose -f docker-compose.yml -f compose.https.yml logs --tail=30 https
 2. Choisir une **granularité** (Jour/Semaine/Mois/Année) ou une **plage rapide**, filtrer par véhicule et/ou dates.
 3. Parcourir la **liste de trajets** (filtrable par ville) ou les panneaux **Trajets récurrents** / **Records** — cliquer sur un trajet l'affiche sur la carte.
 4. Basculer entre **Trajet sélectionné** et **Carte de chaleur** au-dessus de la carte.
-5. **Effacer les données** vide la base pour repartir d'un import propre.
+5. Dans **Imports**, **Effacer les données** vide la base pour repartir d'un import propre.
 
 ## Architecture
 
@@ -181,9 +223,7 @@ Les dates de l'export sont en UTC. L'API les renvoie avec un suffixe `Z` explici
 
 ### Migration de schéma
 
-Pas de système de migration formel (SQLite + volume Docker unique). Au démarrage, le backend détecte et corrige deux types de dérive par rapport au modèle courant :
-- une **colonne manquante** (ajout récent) → ajoutée en place via `ALTER TABLE ... ADD COLUMN`, sans perte de données ;
-- une **contrainte obsolète** (ex. colonne passée de `NOT NULL` à nullable) → la table concernée est recréée (il faut alors réimporter le fichier JSON d'origine).
+Le backend ajoute les colonnes manquantes prévues et la table des imports au démarrage. Si une ancienne base impose encore une durée non nulle, il bloque le démarrage sans supprimer les trajets. Une migration spécifique de cette ancienne contrainte est alors nécessaire.
 
 ## Limites connues
 
@@ -211,3 +251,4 @@ En mode `npm run dev`, le frontend proxifie `/api` vers `http://backend:8000` (a
 ## License
 
 Projet personnel, sans licence spécifique définie — à adapter selon vos besoins si vous le rendez public.
+

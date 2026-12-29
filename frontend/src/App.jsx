@@ -1,3 +1,6 @@
+import {House,Car,Map as MapIcon,History as Clock} from "lucide-react";
+import {Hero,History,Month} from "./Overview";
+import {getOverview} from "./api";
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { getVehicles, getTrips, getStats, deleteAllTrips } from "./api.js";
 import ImportPanel from "./components/ImportPanel.jsx";
@@ -11,6 +14,11 @@ import RecurringRoutes from "./components/RecurringRoutes.jsx";
 import RecordsPanel from "./components/RecordsPanel.jsx";
 
 export default function App() {
+  const [page,setPage]=useState(new URLSearchParams(location.search).has("share") ? 3 : 0);
+  const [month,setMonth]=useState(()=>new Date());
+  const [info,setInfo]=useState({imports:[]});
+  const [error,setError]=useState("");
+  const go = n=>{setPage(n);window.scrollTo(0,0)};
   const [vehicles, setVehicles] = useState([]);
   const [vin, setVin] = useState("");
   const [period, setPeriod] = useState("month");
@@ -32,42 +40,35 @@ export default function App() {
     [vin, dateFrom, dateTo]
   );
 
-  const loadVehicles = useCallback(async () => {
-    const v = await getVehicles();
-    setVehicles(v);
-  }, []);
-
-  const loadTrips = useCallback(async () => {
+  useEffect(()=>{
+    let active=true;
+    setError("");
+    Promise.all([getVehicles(),getOverview(vin)]).then(([v,i])=>{
+      if(active){setVehicles(v);setInfo(i)}
+    }).catch(()=>active&&setError("Serveur indisponible. Vérifiez la connexion au Raspberry."));
+    return ()=>{active=false};
+  },[vin,refreshKey]);
+  useEffect(()=>{
+    if(page!==2)return;
+    let active=true;
     setTripsLoading(true);
-    try {
-      const data = await getTrips({ ...filters, q: search || undefined });
-      setTrips(data);
-    } finally {
-      setTripsLoading(false);
-    }
-  }, [filters, search]);
-
-  const loadStats = useCallback(async () => {
+    getTrips({...filters,q:search||undefined}).then(r=>active&&setTrips(r))
+      .catch(()=>active&&setError("Lecture des trajets impossible."))
+      .finally(()=>active&&setTripsLoading(false));
+    return ()=>{active=false};
+  },[page,filters,search,refreshKey]);
+  useEffect(()=>{
+    if(page>1)return;
+    let active=true;
     setStatsLoading(true);
-    try {
-      const data = await getStats({ ...filters, period });
-      setBuckets(data);
-    } finally {
-      setStatsLoading(false);
-    }
-  }, [filters, period]);
-
-  useEffect(() => {
-    loadVehicles();
-  }, [loadVehicles, refreshKey]);
-
-  useEffect(() => {
-    loadTrips();
-  }, [loadTrips, refreshKey]);
-
-  useEffect(() => {
-    loadStats();
-  }, [loadStats, refreshKey]);
+    setBuckets([]);
+    const year=month.getFullYear(),m=month.getMonth();
+    const params=page===0 ? {vin,period:"day",date_from:new Date(Date.UTC(year,m,1)).toISOString(),date_to:new Date(Date.UTC(year,m+1,1)-1).toISOString()} : {...filters,period};
+    getStats(params).then(r=>active&&setBuckets(r))
+      .catch(()=>active&&setError("Lecture des statistiques impossible."))
+      .finally(()=>active&&setStatsLoading(false));
+    return ()=>{active=false};
+  },[month,filters,page,period,refreshKey,vin]);
 
   useEffect(() => {
     setSelectedTrip(null);
@@ -76,6 +77,7 @@ export default function App() {
   async function handleReset() {
     if (!confirm("Supprimer toutes les données importées ?")) return;
     await deleteAllTrips();
+    setVin("");
     setSelectedTrip(null);
     setRefreshKey((k) => k + 1);
   }
@@ -83,6 +85,8 @@ export default function App() {
   function selectTripAndShowMap(trip) {
     setSelectedTrip(trip);
     setMapView("trip");
+    go(2);
+    if(window.innerWidth<1024) setTimeout(()=>document.getElementById("map")?.scrollIntoView(),150);
   }
 
   function applyQuickRange(range) {
@@ -100,24 +104,17 @@ export default function App() {
     setQuickRange(null);
   }
 
+  const openImports=()=>go(3);
   return (
-    <div className="mx-auto flex min-h-screen max-w-7xl flex-col gap-5 px-4 py-6 md:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-mist-100">Trajets</h1>
-          <p className="text-sm text-mist-500">Tableau de bord des trajets Peugeot</p>
-        </div>
-        <ImportPanel onImported={() => setRefreshKey((k) => k + 1)} />
+    <main className="shell">
+      <header className="top">
+        <button className="brand" onClick={()=>go(0)}><img src="/trips-192.png" alt=""/>Peugeot Trips <small>V2.0</small></button>
+        <nav>{[[House,"Accueil"],[Car,"Trajets"],[MapIcon,"Carte"],[Clock,"Imports"]].map(([Icon,name],i)=>
+          <button key={i} aria-current={page===i?"page":undefined} onClick={()=>go(i)}><Icon size={20}/>{name}</button>)}</nav>
+        <div className="importer"><ImportPanel onImported={() => setRefreshKey(k=>k+1)} /></div>
       </header>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <QuickRangeSelector active={quickRange} onSelect={applyQuickRange} onClear={clearQuickRange} />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <PeriodSelector value={period} onChange={setPeriod} />
-
-        <select
+      {error && <p role="alert">{error}</p>}
+      {vehicles.length>1 && page!==3 && <div>        <select
           value={vin}
           onChange={(e) => setVin(e.target.value)}
           className="rounded-md border border-graphite-600 bg-graphite-800 px-3 py-1.5 text-sm text-mist-100 focus:border-cobalt-500 focus:outline-none"
@@ -128,7 +125,29 @@ export default function App() {
               {v.label || v.vin}
             </option>
           ))}
-        </select>
+        </select></div>}
+      {page===0 && <>
+        <Hero {...info} multi={vehicles.length>1} go={openImports}/>
+        <StatsDashboard buckets={buckets} loading={statsLoading} home
+          title={<Month month={month} setMonth={setMonth}/>}
+          history={<History rows={info.imports} go={openImports}/>}/>
+      </>}
+      {page===3 && <>
+        <History rows={info.imports}/>
+        <p>Les 100 derniers imports de tous les véhicules sont conservés à l’écran. Les trajets déjà présents peuvent être complétés sans créer de doublons.</p>
+        <details><summary>Gestion des données</summary>
+          <button onClick={handleReset} className="text-red-400 py-4">Effacer les trajets et l’historique de tous les véhicules</button>
+        </details>
+      </>}
+      {(page===1 || page===2) && <>
+      <div className="flex flex-wrap items-center gap-3">
+        <QuickRangeSelector active={quickRange} onSelect={applyQuickRange} onClear={clearQuickRange} />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        {page===1 && <PeriodSelector value={period} onChange={setPeriod} />}
+
+
 
         <input
           type="date"
@@ -164,21 +183,18 @@ export default function App() {
           </button>
         )}
 
-        <button
-          onClick={handleReset}
-          className="ml-auto text-sm text-mist-500 hover:text-red-400"
-        >
-          Effacer les données
-        </button>
       </div>
-
+      </>}
+      {page===1 && <>
       <StatsDashboard buckets={buckets} loading={statsLoading} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <RecurringRoutes filters={filters} />
-        <RecordsPanel filters={filters} onSelectTrip={selectTripAndShowMap} />
+        <RecurringRoutes key={refreshKey} filters={filters} />
+        <RecordsPanel key={refreshKey} filters={filters} onSelectTrip={selectTripAndShowMap} />
       </div>
 
+      </>}
+      {page===2 && <>
       <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-5">
         <div className="h-[540px] lg:col-span-2">
           <TripList
@@ -191,7 +207,7 @@ export default function App() {
             pinnedTrip={selectedTrip}
           />
         </div>
-        <div className="h-[540px] lg:col-span-3">
+        <div id="map" className="h-[540px] lg:col-span-3">
           <div className="mb-2 flex justify-end">
             <div className="inline-flex rounded-md border border-graphite-600 bg-graphite-800 p-0.5">
               <button
@@ -213,14 +229,14 @@ export default function App() {
             </div>
           </div>
           <div className="h-[500px]">
-            {mapView === "trip" ? <TripMap trip={selectedTrip} /> : <HeatMap filters={filters} />}
+            {mapView === "trip" ? <TripMap trip={selectedTrip} /> : <HeatMap key={refreshKey} filters={filters} />}
           </div>
         </div>
       </div>
 
       <footer className="pb-4 text-center text-xs text-mist-500">
         Fond de carte © contributeurs OpenStreetMap · Itinéraires estimés via OSRM
-      </footer>
-    </div>
+      </footer></>}
+    </main>
   );
 }

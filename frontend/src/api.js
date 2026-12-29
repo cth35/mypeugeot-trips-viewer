@@ -87,3 +87,7 @@ export async function deleteAllTrips() {
   const res = await fetch(`${BASE_URL}/trips`, { method: "DELETE" });
   return handle(res);
 }
+
+export function getOverview(vin) {
+  return fetch(BASE_URL + "/overview?vin=" + encodeURIComponent(vin)).then(handle);
+}
