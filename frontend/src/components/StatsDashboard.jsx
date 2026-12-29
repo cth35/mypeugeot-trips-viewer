@@ -1,7 +1,9 @@
+import { useState } from "react";
+import { calendarDays, series, axis } from "./calendar";
 import {
   ResponsiveContainer,
   ComposedChart,
-  LineChart,
+  ReferenceLine,
   Bar,
   Line,
   XAxis,
@@ -36,7 +38,7 @@ function Kpi({ label, value, unit, accent }) {
   );
 }
 
-export default function StatsDashboard({ buckets, loading, home, title, history }) {
+export default function StatsDashboard({ buckets, loading, home, month, title, history }) {
   const totals = buckets.reduce(
     (acc, b) => {
       acc.cost += b.cost;
@@ -53,13 +55,7 @@ export default function StatsDashboard({ buckets, loading, home, title, history 
     : null;
   const avgCostPerKm = totals.distance ? totals.cost / totals.distance : null;
 
-  const chartData = buckets.map((b) => ({
-    label: home ? b.period.slice(-2) : b.label,
-    distance: b.distance_km,
-    cost: b.cost,
-    consumption: b.avg_consumption_l_100km,
-    price: b.avg_fuel_price,
-  }));
+  const chartData = home ? calendarDays(month,buckets) : series(buckets);
 
   if(home) return <>
     <section className="box bilan">{title}
@@ -70,12 +66,18 @@ export default function StatsDashboard({ buckets, loading, home, title, history 
       ].map(([label,n,u])=><div key={label}><span>{label}</span><strong>{loading?"…":n} <em>{u}</em></strong></div>)}</div>
     </section>
     <div className="bottom"><section className="box chart"><h2>Distance par jour</h2>
-      {!chartData.length ? <p>{loading?"Chargement…":"Aucun trajet ce mois-ci. Choisissez un autre mois ou importez un export."}</p> :
+      {loading ? <p>Chargement…</p> :
       <ResponsiveContainer width="100%" height={198}><ComposedChart data={chartData} margin={{top:15,right:10}}>
         <CartesianGrid vertical={false} stroke="#31405a" strokeDasharray="4 5"/>
         <XAxis dataKey="label" stroke="#96a9c5" fontSize={12} tickLine={false}/>
         <YAxis unit=" km" width={60} stroke="#96a9c5" fontSize={11} axisLine={false} tickLine={false}/>
-        <Tooltip cursor={{fill:"#19304c"}} contentStyle={{background:"#122138",border:"1px solid #354969"}} formatter={v=>[fmt(v)+" km","Distance"]} labelFormatter={v=>"Jour "+v}/>
+        <Tooltip cursor={{fill:"#19304c"}} contentStyle={{background:"#122138",border:"1px solid #354969"}} content={({active,label})=>{
+          const row = chartData.find(r=>r.label===label);
+          if (!active || !row || row.future) return null;
+          return <div className="rounded border border-graphite-600 bg-graphite-800 p-3 text-sm">
+            <b>{row.title}</b><div>{row.empty ? "Aucun trajet · 0 km" : "Distance · "+fmt(row.distance)+" km"}</div>
+          </div>;
+        }}/>
         <Bar dataKey="distance" fill="#337fff" maxBarSize={38} radius={[4,4,0,0]}/>
       </ComposedChart></ResponsiveContainer>}
     </section>{history}</div>
@@ -102,125 +104,97 @@ export default function StatsDashboard({ buckets, loading, home, title, history 
         <Kpi label="Durée cumulée" value={formatDuration(totals.duration)} accent="bg-cobalt-400" />
       </div>
 
-      <div className="rounded-md border border-graphite-600 bg-graphite-800 p-4">
-        <div className="mb-3 text-xs uppercase tracking-wide text-mist-500">
-          Distance &amp; coût par période
-        </div>
-        {loading ? (
-          <div className="flex h-64 items-center justify-center text-mist-500">Chargement…</div>
-        ) : chartData.length === 0 ? (
-          <div className="flex h-64 items-center justify-center text-mist-500">
-            Aucune donnée pour cette période. Importez un export pour commencer.
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height={280}>
-            <ComposedChart data={chartData} margin={{ top: 4, right: 12, left: 4, bottom: 0 }}>
-              <CartesianGrid stroke="#242933" vertical={false} />
-              <XAxis
-                dataKey="label"
-                stroke="#8B93A1"
-                tick={{ fontSize: 12, fontFamily: "Inter" }}
-                tickLine={false}
-                axisLine={{ stroke: "#333A47" }}
-              />
-              <YAxis
-                yAxisId="left"
-                stroke="#5B8CFF"
-                tick={{ fontSize: 12, fontFamily: "Inter" }}
-                tickLine={false}
-                axisLine={false}
-                width={64}
-              />
-              <YAxis
-                yAxisId="right"
-                orientation="right"
-                stroke="#F7B84B"
-                tick={{ fontSize: 12, fontFamily: "Inter" }}
-                tickLine={false}
-                axisLine={false}
-                width={64}
-              />
-              <Tooltip
-                contentStyle={{
-                  background: "#1B1F26",
-                  border: "1px solid #333A47",
-                  borderRadius: 6,
-                  fontFamily: "Inter",
-                  fontSize: 13,
-                }}
-                labelStyle={{ color: "#E7E9EC" }}
-                formatter={(value, name) => {
-                  if (name === "Distance") return [`${fmt(value)} km`, name];
-                  if (name === "Coût") return [`${fmt(value, 2)} €`, name];
-                  return [value, name];
-                }}
-              />
-              <Bar yAxisId="left" dataKey="distance" name="Distance" fill="#3E7BFA" radius={[3, 3, 0, 0]} maxBarSize={36} />
-              <Line
-                yAxisId="right"
-                dataKey="cost"
-                name="Coût"
-                stroke="#F5A623"
-                strokeWidth={2}
-                dot={false}
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
-        )}
-      </div>
-
-      <div className="rounded-md border border-graphite-600 bg-graphite-800 p-4">
-        <div className="mb-3 text-xs uppercase tracking-wide text-mist-500">
-          Prix moyen du carburant
-        </div>
-        {loading ? (
-          <div className="flex h-52 items-center justify-center text-mist-500">Chargement…</div>
-        ) : chartData.filter((d) => d.price != null).length === 0 ? (
-          <div className="flex h-52 items-center justify-center text-mist-500">
-            Pas de prix carburant disponible sur cette période.
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height={220}>
-            <LineChart data={chartData} margin={{ top: 4, right: 12, left: 4, bottom: 0 }}>
-              <CartesianGrid stroke="#242933" vertical={false} />
-              <XAxis
-                dataKey="label"
-                stroke="#8B93A1"
-                tick={{ fontSize: 12, fontFamily: "Inter" }}
-                tickLine={false}
-                axisLine={{ stroke: "#333A47" }}
-              />
-              <YAxis
-                stroke="#F7B84B"
-                tick={{ fontSize: 12, fontFamily: "Inter" }}
-                tickLine={false}
-                axisLine={false}
-                width={56}
-                domain={["auto", "auto"]}
-              />
-              <Tooltip
-                contentStyle={{
-                  background: "#1B1F26",
-                  border: "1px solid #333A47",
-                  borderRadius: 6,
-                  fontFamily: "Inter",
-                  fontSize: 13,
-                }}
-                labelStyle={{ color: "#E7E9EC" }}
-                formatter={(value) => [`${fmt(value, 3)} €/L`, "Prix moyen"]}
-              />
-              <Line
-                dataKey="price"
-                name="Prix moyen"
-                stroke="#F5A623"
-                strokeWidth={2}
-                dot={{ r: 3, fill: "#F5A623", strokeWidth: 0 }}
-                connectNulls
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        )}
-      </div>
+      {loading ? <p>Chargement…</p> : !chartData.length ? <p>Aucune donnée pour cette période.</p> :
+        <HistoryCharts rows={chartData} />}
     </div>
   );
+}
+
+function HistoryCharts({rows}) {
+  const [zoom,setZoom] = useState(null);
+  const [drag,setDrag] = useState(null);
+  const visible = zoom ? rows.slice(zoom[0],zoom[1]+1) : rows;
+  const scale = axis(visible);
+  function reset() {
+    setDrag(null);
+    setZoom(null);
+  }
+  function finish(end) {
+    setDrag(null);
+    if (!drag || drag.start === end) return;
+    const offset = zoom?.[0] ?? 0;
+    setZoom([offset+Math.min(drag.start,end), offset+Math.max(drag.start,end)]);
+  }
+  return <>
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-mist-300">
+      <span>{zoom ? visible[0].title+" – "+visible.at(-1).title : "Glissez horizontalement pour zoomer sur les deux graphiques."}</span>
+      <button className="rounded border border-graphite-600 px-3 py-2 disabled:opacity-50"
+        disabled={!zoom} onClick={reset}>Vue complète</button>
+    </div>
+    {["distance","price"].map(kind=>
+      <PeriodChart key={kind} kind={kind} rows={visible} scale={scale}
+        drag={drag} setDrag={setDrag} reset={reset} finish={finish}/>)}
+  </>;
+}
+
+// Both plots use the same band scale and gutters, including on narrow screens.
+const gutter = 50;
+function PeriodChart({kind,rows,scale,drag,setDrag,finish,reset}) {
+  const price = kind === "price";
+  const height = price ? 220 : 280;
+  function index(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX-rect.left-gutter)/(rect.width-2*gutter);
+    return Math.max(0,Math.min(rows.length-1,Math.floor(x*rows.length)));
+  }
+  function begin(e) {
+    if (!e.isPrimary || e.button !== 0 || rows.length < 2) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (e.clientX < rect.left+gutter || e.clientX > rect.right-gutter) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDrag({kind,start:index(e),end:index(e)});
+  }
+  const selecting = drag && drag.start !== drag.end;
+  return <section className="rounded-md border border-graphite-600 bg-graphite-800 p-4">
+    <h3 className="mb-3 text-xs uppercase tracking-wide text-mist-500">
+      {price ? "Prix moyen du carburant" : "Distance & coût par période"}
+    </h3>
+    {price && !rows.some(r=>r.price!=null) ? <p>Pas de prix carburant disponible sur cette période.</p> :
+      <div className="relative select-none" style={{touchAction:"pan-y pinch-zoom",cursor:"crosshair"}}
+        onPointerDown={begin}
+        onPointerMove={e=>{if (e.isPrimary && drag?.kind===kind) setDrag({...drag,end:index(e)})}}
+        onPointerUp={e=>{if(e.isPrimary && drag?.kind===kind) finish(index(e))}}
+        onPointerCancel={()=>setDrag(null)} onDoubleClick={reset}>
+        <ResponsiveContainer width="100%" height={height}>
+          <ComposedChart data={rows} margin={{top:5,right:price?gutter:0,left:0,bottom:0}}>
+            <CartesianGrid stroke="#293549" vertical={false}/>
+            <XAxis dataKey="key" scale="band" stroke="#aabbd4" fontSize={12}
+              tickLine={false} ticks={scale.ticks} tickFormatter={scale.format}
+              minTickGap={14} interval="preserveStartEnd"/>
+            <YAxis width={gutter} tickFormatter={n=>fmt(n,3)} stroke={price?"#F7B84B":"#5B8CFF"}
+              domain={price?["auto","auto"]:[0,"auto"]} fontSize={12} tickLine={false} axisLine={false}/>
+            {!price && <YAxis width={gutter} yAxisId="right" orientation="right"
+              stroke="#F7B84B" fontSize={12} tickLine={false} axisLine={false}/>}
+            {scale.years.map(key=><ReferenceLine key={key} x={key} position="start"
+              stroke="#506079" strokeDasharray="4 5"/>)}
+            {!selecting && <Tooltip contentStyle={{background:"#122138",border:"1px solid #354969",borderRadius:6,fontSize:13}}
+              cursor={{fill:"#19304c"}} labelFormatter={(_,payload)=>payload[0]?.payload.title}
+              formatter={(value,name)=>[price ? fmt(value,3)+" €/L" : name==="Distance" ?
+                fmt(value)+" km" : value.toLocaleString("fr-FR",{style:"currency",currency:"EUR"}),name]}/>}
+            {!price && <Bar dataKey="distance" name="Distance" fill="#3E7BFA"
+              isAnimationActive={false} radius={[3,3,0,0]} maxBarSize={36}/>}
+            <Line yAxisId={price?0:"right"} dataKey={price?"price":"cost"} name={price?"Prix moyen":"Coût"}
+              isAnimationActive={false} stroke="#F5A623" strokeWidth={2}
+              dot={price || rows.length===1 ? {r:rows.length>180?1:3,fill:"#F5A623",strokeWidth:0}:false}
+              connectNulls/>
+          </ComposedChart>
+        </ResponsiveContainer>
+        {selecting && <div className="pointer-events-none absolute" style={{inset:`5px ${gutter}px 30px`}}>
+          <div className="absolute h-full border-x border-cobalt-400 bg-cobalt-500/25" style={{
+            left:100*Math.min(drag.start,drag.end)/rows.length+"%",
+            width:100*(Math.abs(drag.end-drag.start)+1)/rows.length+"%"
+          }}/>
+        </div>}
+      </div>}
+  </section>;
 }
