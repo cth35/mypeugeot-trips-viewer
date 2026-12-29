@@ -1,5 +1,9 @@
 # Historique
 
+## v2.0.2
+
+- Alignement des dates et des zones de survol avec les barres et les points dans les deux graphiques de Trajets.
+
 ## v2.0.1
 
 - Calendrier mensuel complet sur l’accueil, avec distinction entre jours sans trajet et jours futurs.
