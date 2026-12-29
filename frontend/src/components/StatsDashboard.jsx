@@ -1,3 +1,4 @@
+import { scaleBand } from "d3-scale";
 import { useState } from "react";
 import { calendarDays, series, axis } from "./calendar";
 import {
@@ -140,6 +141,9 @@ function HistoryCharts({rows}) {
 // Both plots use the same band scale and gutters, including on narrow screens.
 const gutter = 50;
 function PeriodChart({kind,rows,scale,drag,setDrag,finish,reset}) {
+  // Recharts 2 applies a fixed 2 px tick offset to the string "band".
+  // A separate D3 scale per plot centers both ticks and hover targets.
+  const [xScale] = useState(() => scaleBand());
   const price = kind === "price";
   const height = price ? 220 : 280;
   function index(e) {
@@ -168,7 +172,7 @@ function PeriodChart({kind,rows,scale,drag,setDrag,finish,reset}) {
         <ResponsiveContainer width="100%" height={height}>
           <ComposedChart data={rows} margin={{top:5,right:price?gutter:0,left:0,bottom:0}}>
             <CartesianGrid stroke="#293549" vertical={false}/>
-            <XAxis dataKey="key" scale="band" stroke="#aabbd4" fontSize={12}
+            <XAxis dataKey="key" scale={xScale} stroke="#aabbd4" fontSize={12}
               tickLine={false} ticks={scale.ticks} tickFormatter={scale.format}
               minTickGap={14} interval="preserveStartEnd"/>
             <YAxis width={gutter} tickFormatter={n=>fmt(n,3)} stroke={price?"#F7B84B":"#5B8CFF"}

@@ -108,7 +108,7 @@ export default function App() {
   return (
     <main className="shell">
       <header className="top">
-        <button className="brand" onClick={()=>go(0)}><img src="/trips-192.png" alt=""/>Peugeot Trips <small>V2.0.1</small></button>
+        <button className="brand" onClick={()=>go(0)}><img src="/trips-192.png" alt=""/>Peugeot Trips <small>V2.0.2</small></button>
         <nav>{[[House,"Accueil"],[Car,"Trajets"],[MapIcon,"Carte"],[Clock,"Imports"]].map(([Icon,name],i)=>
           <button key={i} aria-current={page===i?"page":undefined} onClick={()=>go(i)}><Icon size={20}/>{name}</button>)}</nav>
         <div className="importer"><ImportPanel onImported={() => setRefreshKey(k=>k+1)} /></div>
