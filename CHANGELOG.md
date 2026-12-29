@@ -1,5 +1,11 @@
 # Historique
 
+## v2.0.1
+
+- Calendrier mensuel complet sur l’accueil, avec distinction entre jours sans trajet et jours futurs.
+- Dates françaises, graduations adaptatives et repères annuels dans Trajets.
+- Zoom commun aux deux graphiques par glissement horizontal. Double-clic ou bouton « Vue complète » pour revenir à la période initiale. Les indicateurs restent calculés sur la période filtrée.
+
 ## v2.0.0
 
 - Accueil adaptatif pour PC et mobile, bilan mensuel, télémétrie et historique des imports.
@@ -10,3 +16,4 @@
 
 - Import MyPeugeot, analyse des trajets et cartes.
 - Déploiement Docker Compose, HTTPS via Caddy et partage Android.
+

@@ -108,7 +108,7 @@ export default function App() {
   return (
     <main className="shell">
       <header className="top">
-        <button className="brand" onClick={()=>go(0)}><img src="/trips-192.png" alt=""/>Peugeot Trips <small>V2.0</small></button>
+        <button className="brand" onClick={()=>go(0)}><img src="/trips-192.png" alt=""/>Peugeot Trips <small>V2.0.1</small></button>
         <nav>{[[House,"Accueil"],[Car,"Trajets"],[MapIcon,"Carte"],[Clock,"Imports"]].map(([Icon,name],i)=>
           <button key={i} aria-current={page===i?"page":undefined} onClick={()=>go(i)}><Icon size={20}/>{name}</button>)}</nav>
         <div className="importer"><ImportPanel onImported={() => setRefreshKey(k=>k+1)} /></div>
@@ -128,7 +128,7 @@ export default function App() {
         </select></div>}
       {page===0 && <>
         <Hero {...info} multi={vehicles.length>1} go={openImports}/>
-        <StatsDashboard buckets={buckets} loading={statsLoading} home
+        <StatsDashboard buckets={buckets} loading={statsLoading} home month={month}
           title={<Month month={month} setMonth={setMonth}/>}
           history={<History rows={info.imports} go={openImports}/>}/>
       </>}
@@ -186,7 +186,7 @@ export default function App() {
       </div>
       </>}
       {page===1 && <>
-      <StatsDashboard buckets={buckets} loading={statsLoading} />
+      <StatsDashboard key={period} buckets={buckets} loading={statsLoading} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <RecurringRoutes key={refreshKey} filters={filters} />
